@@ -1,0 +1,1 @@
+# para que Python trate models/ como un paquete y podáis hacer from models.gcn import GCN
