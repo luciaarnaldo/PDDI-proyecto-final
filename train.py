@@ -7,12 +7,31 @@ validación y test.
 
 """
 
+import random
+import numpy as np
 import torch
 import torch.nn.functional as F
 from torch_geometric.datasets import Planetoid
 
 from models.gcn import GCN
 
+
+
+# Reproducibilidad
+
+def set_seed(seed):
+    """
+    Fijamos la semilla de todos los generadores aleatorios que intervienen
+    (Python, NumPy y PyTorch), para que la inicialización de los pesos y el
+    dropout sean iguales en cada ejecución.
+    """
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)  # por si se ejecuta en GPU (por ejemplo en Colab)
+
+
+SEED = 0
 
 # Datos
 
@@ -25,6 +44,7 @@ data = dataset[0]  # el dataset contiene un único grafo
 
 # Modelo y optimizador
 
+set_seed(SEED) 
 model = GCN(
     in_dim=dataset.num_features,    
     hidden_dim=64,
