@@ -12,6 +12,11 @@ reportamos la accuracy en test como media ± desviación estándar.
 
 import random
 import numpy as np
+import random
+import time
+import numpy as np
+import pandas as pd
+import torch
 import torch
 import torch.nn.functional as F
 from torch_geometric.datasets import Planetoid
@@ -28,6 +33,8 @@ WEIGHT_DECAY = 5e-4      # regularización L2 sobre los pesos
 MAX_EPOCHS = 500         # máximo de épocas por ejecución
 PATIENCE = 100           # épocas sin mejorar en validación antes de parar
 SEEDS = list(range(10))  # 10 ejecuciones con semillas 0, 1, ..., 9
+
+RESULTS_FILE = 'results/gcn_cora.csv'  # fichero donde guardamos los resultados
 
 
 # Reproducibilidad
@@ -86,8 +93,8 @@ def run(seed):
     Entrenamos un modelo desde cero con la semilla indicada, usando early stopping
     sobre validación.
 
-    Devuelve la mejor accuracy en validación, la accuracy en test en esa época
-    y la época en la que se alcanzó.
+    Devuelve un diccionario con la mejor accuracy en validación, la accuracy en test
+    en esa época, la época en la que se alcanzó y el tiempo medio por época.
     """
     # Fijamos la semilla para reproducibilidad
     set_seed(seed)
@@ -109,6 +116,8 @@ def run(seed):
     best_epoch = 0
     epochs_without_improvement = 0
 
+    start_time = time.perf_counter()  # empezamos a medir el tiempo de entrenamiento
+
     for epoch in range(1, MAX_EPOCHS + 1):
         train(model, optimizer)
         val_acc = evaluate(model, data.val_mask)
@@ -125,7 +134,15 @@ def run(seed):
         if epochs_without_improvement >= PATIENCE:
             break
 
-    return best_val_acc, test_acc_at_best, best_epoch
+    # Tiempo medio por época (incluye la evaluación en validación de cada época)
+    time_per_epoch = (time.perf_counter() - start_time) / epoch
+
+    return {
+        'best_epoch': best_epoch,
+        'val_acc': best_val_acc,
+        'test_acc': test_acc_at_best,
+        'time_per_epoch': time_per_epoch,
+    }
 
 
 # Programa principal
@@ -133,15 +150,30 @@ def run(seed):
 # Este bloque solo se ejecuta al lanzar `python train.py`, no al importar funciones de este 
 # fichero desde otro script (por ejemplo `from train import run`)
 if __name__ == '__main__':
-    test_accs = []
+    rows = []  # una fila por ejecución
 
     for seed in SEEDS:
-        val_acc, test_acc, best_epoch = run(seed)
-        test_accs.append(test_acc)
-        print(f'Semilla {seed} | mejor época {best_epoch:3d} | '
-              f'val {val_acc:.4f} | test {test_acc:.4f}')
+        result = run(seed)
 
-    test_accs = np.array(test_accs)
+        # Añadimos a los resultados la información que identifica la ejecución
+        row = {
+            'model': 'GCN',
+            'dataset': 'Cora',
+            'split': 'public',
+            'seed': seed,
+            'num_layers': 2,
+            **result,  # best_epoch, val_acc, test_acc y time_per_epoch
+        }
+        rows.append(row)
+
+        print(f"Semilla {seed} | mejor época {row['best_epoch']:3d} | "
+              f"val {row['val_acc']:.4f} | test {row['test_acc']:.4f}")
+
+    # Guardamos todos los resultados en un CSV
+    df = pd.DataFrame(rows)
+    df.to_csv(RESULTS_FILE, index=False, float_format='%.4f')
+
     print()
-    print(f'GCN en Cora ({len(SEEDS)} ejecuciones): '
-          f'{test_accs.mean():.4f} ± {test_accs.std():.4f}')
+    print(f"GCN en Cora ({len(SEEDS)} ejecuciones): "
+          f"{df['test_acc'].mean():.4f} ± {df['test_acc'].std(ddof=0):.4f}")
+    print(f'Resultados guardados en {RESULTS_FILE}')
