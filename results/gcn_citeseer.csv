@@ -1,0 +1,11 @@
+model,dataset,split,seed,num_layers,best_epoch,val_acc,test_acc,time_per_epoch
+gcn,CiteSeer,public,0,2,5,0.7020,0.6980,0.4038
+gcn,CiteSeer,public,1,2,80,0.6920,0.6810,0.3323
+gcn,CiteSeer,public,2,2,7,0.7020,0.6910,0.2587
+gcn,CiteSeer,public,3,2,38,0.6940,0.6900,0.2594
+gcn,CiteSeer,public,4,2,4,0.7040,0.6900,0.2867
+gcn,CiteSeer,public,5,2,6,0.7180,0.6970,0.2577
+gcn,CiteSeer,public,6,2,6,0.6960,0.7040,0.2583
+gcn,CiteSeer,public,7,2,5,0.7120,0.6970,0.2551
+gcn,CiteSeer,public,8,2,4,0.7000,0.6840,0.2618
+gcn,CiteSeer,public,9,2,84,0.7080,0.6920,0.3208

@@ -8,15 +8,15 @@ validación y test.
 Para obtener un resultado fiable, entrenamos el modelo varias veces con semillas distintas y 
 reportamos la accuracy en test como media ± desviación estándar.
 
+Ejemplo de uso:    python train.py --model gcn --dataset Cora
+
 """
 
-import random
-import numpy as np
+import argparse
 import random
 import time
 import numpy as np
 import pandas as pd
-import torch
 import torch
 import torch.nn.functional as F
 from torch_geometric.datasets import Planetoid
@@ -28,13 +28,22 @@ from models.gcn import GCN
 # Hiperparámetros
 
 HIDDEN_DIM = 64          # neuronas de las capas ocultas
+NUM_LAYERS = 2           # número de capas del modelo
+DROPOUT = 0.5            # probabilidad de dropout
 LR = 0.01                # learning rate de Adam
 WEIGHT_DECAY = 5e-4      # regularización L2 sobre los pesos
 MAX_EPOCHS = 500         # máximo de épocas por ejecución
 PATIENCE = 100           # épocas sin mejorar en validación antes de parar
 SEEDS = list(range(10))  # 10 ejecuciones con semillas 0, 1, ..., 9
 
-RESULTS_FILE = 'results/gcn_cora.csv'  # fichero donde guardamos los resultados
+
+# Modelos disponibles
+
+# Todos los modelos deben crearse como Modelo(in_dim, hidden_dim, out_dim, num_layers, dropout)
+# y su forward debe ser forward(x, edge_index).
+MODELS = {
+    'gcn': GCN,
+}
 
 
 # Reproducibilidad
@@ -53,16 +62,37 @@ def set_seed(seed):
 
 # Datos
 
-# Descargamos el dataset Cora y lo guardamos en la carpeta data
-# Cora: 2708 artículos científicos (nodos), enlaces de citas (aristas),
-# 1433 features binarias (bolsa de palabras) y 7 clases (temas).
-dataset = Planetoid(root='data', name='Cora')
-data = dataset[0]  # el dataset contiene un único grafo
+def load_dataset(name):
+    """
+    Cargamos el dataset indicado. PyG lo descarga y lo guardamos en la carpeta data.
+    
+    """
+    if name in ['Cora', 'CiteSeer']:
+        return Planetoid(root='data', name=name)
+    else:
+        raise ValueError(f'Dataset desconocido: {name}')
+
+
+# Modelos
+
+def build_model(name, in_dim, out_dim):
+    """Creamos el modelo indicado a partir del registro MODELS."""
+    if name not in MODELS:
+        raise ValueError(f'Modelo desconocido: {name}. Disponibles: {list(MODELS)}')
+
+    model_class = MODELS[name]
+    return model_class(
+        in_dim=in_dim,
+        hidden_dim=HIDDEN_DIM,
+        out_dim=out_dim,
+        num_layers=NUM_LAYERS,
+        dropout=DROPOUT,
+    )
 
 
 # Entrenamiento y evaluación
 
-def train(model, optimizer):
+def train(model, optimizer, data):
     """Realiza una época de entrenamiento y devuelve la pérdida."""
     model.train()                  # activa el dropout
     optimizer.zero_grad()          # reinicia los gradientes de la época anterior
@@ -79,7 +109,7 @@ def train(model, optimizer):
 
 
 @torch.no_grad()                   # no se calculan gradientes al evaluar
-def evaluate(model, mask):
+def evaluate(model, data, mask):
     """Devuelve la accuracy sobre los nodos indicados por mask (train, val o test)."""
     model.eval()                   # desactiva el dropout
     out = model(data.x, data.edge_index)
@@ -88,22 +118,20 @@ def evaluate(model, mask):
     return correct.float().mean().item()
 
 
-def run(seed):
+def run(model_name, dataset, seed):
     """
-    Entrenamos un modelo desde cero con la semilla indicada, usando early stopping
-    sobre validación.
+    Entrenamos un modelo desde cero sobre el dataset indicado con la semilla indicada,
+    usando early stopping sobre validación.
 
     Devuelve un diccionario con la mejor accuracy en validación, la accuracy en test
     en esa época, la época en la que se alcanzó y el tiempo medio por época.
     """
+    data = dataset[0]  # el dataset contiene un único grafo
+
     # Fijamos la semilla para reproducibilidad
     set_seed(seed)
 
-    model = GCN(
-        in_dim=dataset.num_features,
-        hidden_dim=HIDDEN_DIM,
-        out_dim=dataset.num_classes,
-    )
+    model = build_model(model_name, in_dim=dataset.num_features, out_dim=dataset.num_classes)
 
     # Adam con weight decay (regularización L2 sobre los pesos)
     optimizer = torch.optim.Adam(model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
@@ -119,13 +147,13 @@ def run(seed):
     start_time = time.perf_counter()  # empezamos a medir el tiempo de entrenamiento
 
     for epoch in range(1, MAX_EPOCHS + 1):
-        train(model, optimizer)
-        val_acc = evaluate(model, data.val_mask)
+        train(model, optimizer, data)
+        val_acc = evaluate(model, data, data.val_mask)
 
         if val_acc > best_val_acc:
             # Nueva mejor época: guardamos su accuracy en test
             best_val_acc = val_acc
-            test_acc_at_best = evaluate(model, data.test_mask)
+            test_acc_at_best = evaluate(model, data, data.test_mask)
             best_epoch = epoch
             epochs_without_improvement = 0
         else:
@@ -147,21 +175,30 @@ def run(seed):
 
 # Programa principal
 
-# Este bloque solo se ejecuta al lanzar `python train.py`, no al importar funciones de este 
-# fichero desde otro script (por ejemplo `from train import run`)
+# Este bloque solo se ejecuta al lanzar `python train.py`
+
 if __name__ == '__main__':
+    # Leemos el modelo y el dataset desde la terminal
+    parser = argparse.ArgumentParser(description='Entrena un modelo de clasificación de nodos.')
+    parser.add_argument('--model', required=True, help=f'modelo a entrenar: {list(MODELS)}')
+    parser.add_argument('--dataset', required=True, help='dataset: Cora o CiteSeer')
+    args = parser.parse_args()
+
+    dataset = load_dataset(args.dataset)
+    results_file = f'results/{args.model}_{args.dataset.lower()}.csv'
+
     rows = []  # una fila por ejecución
 
     for seed in SEEDS:
-        result = run(seed)
+        result = run(args.model, dataset, seed)
 
         # Añadimos a los resultados la información que identifica la ejecución
         row = {
-            'model': 'GCN',
-            'dataset': 'Cora',
+            'model': args.model,
+            'dataset': args.dataset,
             'split': 'public',
             'seed': seed,
-            'num_layers': 2,
+            'num_layers': NUM_LAYERS,
             **result,  # best_epoch, val_acc, test_acc y time_per_epoch
         }
         rows.append(row)
@@ -171,9 +208,9 @@ if __name__ == '__main__':
 
     # Guardamos todos los resultados en un CSV
     df = pd.DataFrame(rows)
-    df.to_csv(RESULTS_FILE, index=False, float_format='%.4f')
+    df.to_csv(results_file, index=False, float_format='%.4f')
 
     print()
-    print(f"GCN en Cora ({len(SEEDS)} ejecuciones): "
+    print(f"{args.model} en {args.dataset} ({len(SEEDS)} ejecuciones): "
           f"{df['test_acc'].mean():.4f} ± {df['test_acc'].std(ddof=0):.4f}")
-    print(f'Resultados guardados en {RESULTS_FILE}')
+    print(f'Resultados guardados en {results_file}')
