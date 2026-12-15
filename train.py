@@ -5,8 +5,9 @@ El modelo recibe el grafo completo (features y aristas de todos los nodos), pero
 calcula con las etiquetas de los nodos de entrenamiento y la accuracy se calcula sobre los nodos de 
 validación y test.
 
-Para obtener un resultado fiable, entrenamos el modelo varias veces con semillas distintas y 
-reportamos la accuracy en test como media ± desviación estándar.
+Cada dataset tiene 10 repartos distintos de sus nodos entre train, validación y test (los splits de 
+Geom-GCN). Entrenamos el modelo una vez con cada reparto, cada vez con una semilla distinta, 
+y damos la accuracy en test como media ± desviación estándar de las 10 ejecuciones.
 
 Ejemplo de uso:    python train.py --model gcn --dataset Cora
 
@@ -19,7 +20,8 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.nn.functional as F
-from torch_geometric.datasets import Planetoid
+import torch_geometric.transforms as T
+from torch_geometric.datasets import Planetoid, WebKB
 
 from models.gcn import GCN
 
@@ -34,7 +36,13 @@ LR = 0.01                # learning rate de Adam
 WEIGHT_DECAY = 5e-4      # regularización L2 sobre los pesos
 MAX_EPOCHS = 500         # máximo de épocas por ejecución
 PATIENCE = 100           # épocas sin mejorar en validación antes de parar
-SEEDS = list(range(10))  # 10 ejecuciones con semillas 0, 1, ..., 9
+NUM_SPLITS = 10          # número de splits de Geom-GCN (una ejecución por split)
+
+
+# Datasets disponibles
+
+PLANETOID = ['Cora', 'CiteSeer']             # homofílicos (redes de citas)
+WEBKB = ['Texas', 'Wisconsin', 'Cornell']    # heterofílicos (páginas web)
 
 
 # Modelos disponibles
@@ -64,13 +72,30 @@ def set_seed(seed):
 
 def load_dataset(name):
     """
-    Cargamos el dataset indicado. PyG lo descarga y lo guardamos en la carpeta data.
-    
+    Cargamos el dataset indicado con los 10 splits de Geom-GCN. PyG lo descarga 
+    y lo guardamos en la carpeta data.
+
+    - Cora y CiteSeer: Grafos no dirigidos.
+    - Texas, Wisconsin y Cornell: Sus grafos son dirigidos, así que los
+      convertimos a no dirigidos para tratarlos igual que Cora y CiteSeer.
+
     """
-    if name in ['Cora', 'CiteSeer']:
-        return Planetoid(root='data', name=name)
+    if name in PLANETOID:
+        return Planetoid(root='data', name=name, split='geom-gcn')
+    elif name in WEBKB:
+        return WebKB(root='data', name=name, transform=T.ToUndirected())
     else:
-        raise ValueError(f'Dataset desconocido: {name}')
+        raise ValueError(f'Dataset desconocido: {name}. Disponibles: {PLANETOID + WEBKB}')
+
+
+def get_masks(data, split_idx):
+    """
+    Devolvemos las máscaras de train, validación y test del split indicado.
+    Las máscaras son matrices [N, 10] (una columna por split) y nos quedamos con la columna split_idx.
+    """
+    return (data.train_mask[:, split_idx],
+            data.val_mask[:, split_idx],
+            data.test_mask[:, split_idx])
 
 
 # Modelos
@@ -92,7 +117,7 @@ def build_model(name, in_dim, out_dim):
 
 # Entrenamiento y evaluación
 
-def train(model, optimizer, data):
+def train(model, optimizer, data, train_mask):
     """Realiza una época de entrenamiento y devuelve la pérdida."""
     model.train()                  # activa el dropout
     optimizer.zero_grad()          # reinicia los gradientes de la época anterior
@@ -101,7 +126,7 @@ def train(model, optimizer, data):
     out = model(data.x, data.edge_index)
 
     # Entropía cruzada calculada solo sobre los nodos de entrenamiento
-    loss = F.cross_entropy(out[data.train_mask], data.y[data.train_mask])
+    loss = F.cross_entropy(out[train_mask], data.y[train_mask])
 
     loss.backward()                # retropropagación
     optimizer.step()               # actualización de los pesos
@@ -118,15 +143,16 @@ def evaluate(model, data, mask):
     return correct.float().mean().item()
 
 
-def run(model_name, dataset, seed):
+def run(model_name, dataset, seed, split_idx):
     """
-    Entrenamos un modelo desde cero sobre el dataset indicado con la semilla indicada,
+    Entrenamos un modelo desde cero sobre el split split_idx del dataset con la semilla indicada,
     usando early stopping sobre validación.
 
     Devuelve un diccionario con la mejor accuracy en validación, la accuracy en test
     en esa época, la época en la que se alcanzó y el tiempo medio por época.
     """
     data = dataset[0]  # el dataset contiene un único grafo
+    train_mask, val_mask, test_mask = get_masks(data, split_idx)
 
     # Fijamos la semilla para reproducibilidad
     set_seed(seed)
@@ -147,13 +173,13 @@ def run(model_name, dataset, seed):
     start_time = time.perf_counter()  # empezamos a medir el tiempo de entrenamiento
 
     for epoch in range(1, MAX_EPOCHS + 1):
-        train(model, optimizer, data)
-        val_acc = evaluate(model, data, data.val_mask)
+        train(model, optimizer, data, train_mask)
+        val_acc = evaluate(model, data, val_mask)
 
         if val_acc > best_val_acc:
             # Nueva mejor época: guardamos su accuracy en test
             best_val_acc = val_acc
-            test_acc_at_best = evaluate(model, data, data.test_mask)
+            test_acc_at_best = evaluate(model, data, test_mask)
             best_epoch = epoch
             epochs_without_improvement = 0
         else:
@@ -181,7 +207,7 @@ if __name__ == '__main__':
     # Leemos el modelo y el dataset desde la terminal
     parser = argparse.ArgumentParser(description='Entrena un modelo de clasificación de nodos.')
     parser.add_argument('--model', required=True, help=f'modelo a entrenar: {list(MODELS)}')
-    parser.add_argument('--dataset', required=True, help='dataset: Cora o CiteSeer')
+    parser.add_argument('--dataset', required=True, help=f'dataset: {PLANETOID + WEBKB}')
     args = parser.parse_args()
 
     dataset = load_dataset(args.dataset)
@@ -189,21 +215,23 @@ if __name__ == '__main__':
 
     rows = []  # una fila por ejecución
 
-    for seed in SEEDS:
-        result = run(args.model, dataset, seed)
+    # Una ejecución por split: el split i con la semilla i
+    for split_idx in range(NUM_SPLITS):
+        seed = split_idx
+        result = run(args.model, dataset, seed, split_idx)
 
         # Añadimos a los resultados la información que identifica la ejecución
         row = {
             'model': args.model,
             'dataset': args.dataset,
-            'split': 'public',
+            'split_idx': split_idx,
             'seed': seed,
             'num_layers': NUM_LAYERS,
             **result,  # best_epoch, val_acc, test_acc y time_per_epoch
         }
         rows.append(row)
 
-        print(f"Semilla {seed} | mejor época {row['best_epoch']:3d} | "
+        print(f"Split {split_idx} | mejor época {row['best_epoch']:3d} | "
               f"val {row['val_acc']:.4f} | test {row['test_acc']:.4f}")
 
     # Guardamos todos los resultados en un CSV
@@ -211,6 +239,6 @@ if __name__ == '__main__':
     df.to_csv(results_file, index=False, float_format='%.4f')
 
     print()
-    print(f"{args.model} en {args.dataset} ({len(SEEDS)} ejecuciones): "
+    print(f"{args.model} en {args.dataset} ({NUM_SPLITS} splits): "
           f"{df['test_acc'].mean():.4f} ± {df['test_acc'].std(ddof=0):.4f}")
     print(f'Resultados guardados en {results_file}')
