@@ -62,14 +62,44 @@ def evaluate(mask):
 
 
 
-# Bucle de entrenamiento
 
-for epoch in range(1, 201):
+# Bucle de entrenamiento con early stopping
+
+# En cada época evaluamos en validación y nos quedamos con la accuracy de test de la época con mejor 
+# accuracy en validación. Si la validación no mejora durante `patience` épocas seguidas, paramos.
+
+max_epochs = 500
+patience = 100
+
+best_val_acc = 0.0
+test_acc_at_best = 0.0
+best_epoch = 0
+epochs_without_improvement = 0
+
+for epoch in range(1, max_epochs + 1):
     loss = train()
+    val_acc = evaluate(data.val_mask)
 
-    # Cada 20 épocas mostramos la evolución en validación y test
+    if val_acc > best_val_acc:
+        # Nueva mejor época: guardamos su accuracy en test
+        best_val_acc = val_acc
+        test_acc_at_best = evaluate(data.test_mask)
+        best_epoch = epoch
+        epochs_without_improvement = 0
+    else:
+        epochs_without_improvement += 1
+
+    # Cada 20 épocas mostramos la evolución
     if epoch % 20 == 0:
-        val_acc = evaluate(data.val_mask)
-        test_acc = evaluate(data.test_mask)
-        print(f'Época {epoch:3d} | loss {loss:.4f} | '
-              f'val {val_acc:.4f} | test {test_acc:.4f}')
+        print(f'Época {epoch:3d} | loss {loss:.4f} | val {val_acc:.4f} | '
+              f'mejor val {best_val_acc:.4f} (época {best_epoch})')
+
+    if epochs_without_improvement >= patience:
+        print(f'Early stopping en la época {epoch}: '
+              f'{patience} épocas sin mejorar en validación')
+        break
+
+print()
+print(f'Mejor época:         {best_epoch}')
+print(f'Accuracy validación: {best_val_acc:.4f}')
+print(f'Accuracy test:       {test_acc_at_best:.4f}')
