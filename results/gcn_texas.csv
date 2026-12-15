@@ -1,0 +1,11 @@
+model,dataset,split_idx,seed,num_layers,best_epoch,val_acc,test_acc,time_per_epoch
+gcn,Texas,0,0,2,63,0.6441,0.5946,0.0240
+gcn,Texas,1,1,2,6,0.5932,0.5946,0.1398
+gcn,Texas,2,2,2,4,0.5763,0.4595,0.0460
+gcn,Texas,3,3,2,3,0.6271,0.5135,0.0454
+gcn,Texas,4,4,2,1,0.6271,0.5676,0.0478
+gcn,Texas,5,5,2,1,0.5932,0.5676,0.0501
+gcn,Texas,6,6,2,6,0.6271,0.5135,0.0488
+gcn,Texas,7,7,2,1,0.6441,0.6216,0.0447
+gcn,Texas,8,8,2,1,0.4915,0.5946,0.0538
+gcn,Texas,9,9,2,31,0.5085,0.5676,0.0229
