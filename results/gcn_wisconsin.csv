@@ -1,0 +1,11 @@
+model,dataset,split_idx,seed,num_layers,best_epoch,val_acc,test_acc,time_per_epoch
+gcn,Wisconsin,0,0,2,30,0.6125,0.4902,0.0263
+gcn,Wisconsin,1,1,2,49,0.5875,0.5098,0.0197
+gcn,Wisconsin,2,2,2,13,0.5750,0.5294,0.0194
+gcn,Wisconsin,3,3,2,4,0.6000,0.4706,0.0201
+gcn,Wisconsin,4,4,2,6,0.5250,0.5294,0.0186
+gcn,Wisconsin,5,5,2,7,0.5750,0.5882,0.0187
+gcn,Wisconsin,6,6,2,53,0.5875,0.5294,0.0193
+gcn,Wisconsin,7,7,2,6,0.5750,0.6275,0.0191
+gcn,Wisconsin,8,8,2,9,0.5250,0.5294,0.0181
+gcn,Wisconsin,9,9,2,16,0.5875,0.5098,0.0196
