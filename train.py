@@ -13,6 +13,8 @@ Ejemplo de uso:    python train.py --model gcn --dataset Cora
 
 """
 
+    
+# Librerías 
 import argparse
 import random
 import time
@@ -23,7 +25,9 @@ import torch.nn.functional as F
 import torch_geometric.transforms as T
 from torch_geometric.datasets import Planetoid, WebKB
 
+# Modelos
 from models.gcn import GCN
+from models.gat import GAT
 
 
 
@@ -51,6 +55,7 @@ WEBKB = ['Texas', 'Wisconsin', 'Cornell']    # heterofílicos (páginas web)
 # y su forward debe ser forward(x, edge_index).
 MODELS = {
     'gcn': GCN,
+    'gat': GAT
 }
 
 
