@@ -1,0 +1,11 @@
+model,dataset,split_idx,seed,num_layers,best_epoch,val_acc,test_acc,time_per_epoch
+gat,Wisconsin,0,0,2,38,0.6000,0.5294,0.0211
+gat,Wisconsin,1,1,2,55,0.5500,0.5882,0.0189
+gat,Wisconsin,2,2,2,24,0.6250,0.4902,0.0313
+gat,Wisconsin,3,3,2,4,0.6000,0.4706,0.0315
+gat,Wisconsin,4,4,2,5,0.6125,0.5098,0.0312
+gat,Wisconsin,5,5,2,27,0.5625,0.5882,0.0317
+gat,Wisconsin,6,6,2,88,0.5500,0.4902,0.0322
+gat,Wisconsin,7,7,2,13,0.5750,0.5882,0.0327
+gat,Wisconsin,8,8,2,22,0.5875,0.6078,0.0324
+gat,Wisconsin,9,9,2,29,0.6000,0.5294,0.0198
